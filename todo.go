@@ -1,106 +1,170 @@
 package main
 
 import (
-	"errors"
 	"fmt"
 	"os"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/aquasecurity/table"
 )
 
-type Todo struct{
-	Title string
-	Completed bool
-	CreatedAt time.Time
+type Todo struct {
+	Title       string
+	Completed   bool
+	Daily       bool
+	CreatedAt   time.Time
 	CompletedAt *time.Time
 }
 
-type Todos []Todo 
+type Todos []Todo
 
-// add method:
-func(todos *Todos) add(title string){
+func isSameDay(a, b time.Time) bool {
+	ay, am, ad := a.Local().Date()
+	by, bm, bd := b.Local().Date()
+	return ay == by && am == bm && ad == bd
+}
+
+func sanitizeTitle(title string) string {
+	r := strings.NewReplacer("\r\n", " ", "\n", " ", "\r", " ")
+	return strings.TrimSpace(r.Replace(title))
+}
+
+func (todos *Todos) validateIndex(index int) error {
+	if len(*todos) == 0 {
+		return fmt.Errorf("invalid index %d: todo list is empty", index)
+	}
+	if index < 0 || index >= len(*todos) {
+		return fmt.Errorf("invalid index %d: must be between 0 and %d", index, len(*todos)-1)
+	}
+	return nil
+}
+
+// add appends a new todo with a non-empty trimmed title.
+func (todos *Todos) add(title string) error {
+	cleanTitle := strings.TrimSpace(title)
+	if cleanTitle == "" {
+		return fmt.Errorf("todo title cannot be empty")
+	}
+
 	todo := Todo{
-		Title : title,
-		Completed: false,
+		Title:       cleanTitle,
+		Completed:   false,
+		Daily:       false,
 		CompletedAt: nil,
-		CreatedAt: time.Now(),
+		CreatedAt:   time.Now(),
 	}
 
 	*todos = append(*todos, todo)
-}
-func(todos *Todos) validateIndex(index int) error{
-	if index < 0 || index >= len(*todos){
-		err := errors.New("Invalid Index ")
-		fmt.Println(err)
-		return err
-	}
 	return nil
 }
 
-// delete method
-func(todos *Todos) delete(index int) error{
-	t:= *todos
-
-	if err := t.validateIndex(index); err != nil{
+// delete removes the todo at index.
+func (todos *Todos) delete(index int) error {
+	if err := todos.validateIndex(index); err != nil {
 		return err
 	}
 
+	t := *todos
 	*todos = append(t[:index], t[index+1:]...)
-
 	return nil
-
 }
-// toggle method
-func(todos *Todos) toggle(index int) error{
-	t:= *todos
 
-	if err:= t.validateIndex(index); err != nil{
+// toggle flips the Completed field of the todo at index.
+// Clearing completion also resets CompletedAt to nil.
+func (todos *Todos) toggle(index int) error {
+	if err := todos.validateIndex(index); err != nil {
 		return err
 	}
 
-	isCompleted := t[index].Completed
-
-	if !isCompleted{
+	t := *todos
+	if !t[index].Completed {
 		completionTime := time.Now()
 		t[index].CompletedAt = &completionTime
+		t[index].Completed = true
+	} else {
+		t[index].CompletedAt = nil
+		t[index].Completed = false
 	}
-	t[index].Completed = !isCompleted
 	return nil
 }
-// edit method
-func(todos *Todos) edit(index int, title string) error{
-	t:= *todos
 
-	if err:= t.validateIndex(index); err != nil{
+// toggleDaily flips whether the todo at index resets every day.
+func (todos *Todos) toggleDaily(index int) error {
+	if err := todos.validateIndex(index); err != nil {
 		return err
 	}
 
-	t[index].Title = title
-
+	t := *todos
+	t[index].Daily = !t[index].Daily
 	return nil
 }
-// print the todo list
-func(todos *Todos) print(){
-	table := table.New(os.Stdout)
 
-	table.SetRowLines(false)
-	table.SetHeaders("#", "Title", "Completed", "CretedAt", "CompletedAt")
+// syncDaily resets completed daily todos when a new calendar day has started.
+// It returns true if at least one todo was reset.
+func (todos *Todos) syncDaily(now time.Time) bool {
+	changed := false
+	t := *todos
+	for i := range t {
+		if !t[i].Daily || !t[i].Completed {
+			continue
+		}
+		if t[i].CompletedAt == nil || !isSameDay(*t[i].CompletedAt, now) {
+			t[i].Completed = false
+			t[i].CompletedAt = nil
+			changed = true
+		}
+	}
+	return changed
+}
 
-	for index, t := range *todos{
-		completed := "❌"
+// edit updates the title of the todo at index.
+func (todos *Todos) edit(index int, title string) error {
+	if err := todos.validateIndex(index); err != nil {
+		return err
+	}
+
+	cleanTitle := strings.TrimSpace(title)
+	if cleanTitle == "" {
+		return fmt.Errorf("todo title cannot be empty")
+	}
+
+	(*todos)[index].Title = cleanTitle
+	return nil
+}
+
+// print renders the todo list as an ASCII-safe terminal table.
+func (todos *Todos) print() {
+	tbl := table.New(os.Stdout)
+
+	tbl.SetRowLines(false)
+	tbl.SetHeaders("#", "Title", "Completed", "Daily", "CreatedAt", "CompletedAt")
+
+	for index, t := range *todos {
+		completed := "[ ]"
 		completedAt := ""
-		if t.Completed{
-			completed = "✔️"
-			if t.CompletedAt != nil{
+		if t.Completed {
+			completed = "[x]"
+			if t.CompletedAt != nil {
 				completedAt = t.CompletedAt.Format(time.RFC1123)
 			}
 		}
 
-		table.AddRow(strconv.Itoa(index), t.Title, completed, t.CreatedAt.Format(time.RFC1123), completedAt)
+		daily := "No"
+		if t.Daily {
+			daily = "Yes"
+		}
 
+		tbl.AddRow(
+			strconv.Itoa(index),
+			sanitizeTitle(t.Title),
+			completed,
+			daily,
+			t.CreatedAt.Format(time.RFC1123),
+			completedAt,
+		)
 	}
 
-	table.Render()
+	tbl.Render()
 }
