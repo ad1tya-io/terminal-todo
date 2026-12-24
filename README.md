@@ -1,56 +1,91 @@
 # Terminal Todo
-A lightweight command-line todo manager written in Go. Terminal Todo lets you add, list, edit, complete, and delete tasks directly from your terminal. Tasks are stored locally in `todos.json`.
+
+A lightweight command-line todo manager written in Go. Tasks are stored in a JSON file and displayed as a formatted terminal table.
+
 ## Features
-- Add new todo items
-- List todos in a formatted table
-- Edit an existing todo
-- Mark todos as complete or incomplete
-- Delete todos by index
-- Automatically save and load tasks from JSON
+
+- Add, edit, list, toggle completion, and delete todos by index
+- **Daily recurring todos (`-daily`)** that automatically reset to incomplete (`[ ]`) on the next calendar day
+- Safe JSON persistence with atomic writes (temp file + rename) and malformed-JSON protection (won't overwrite corrupted files)
+- Configurable storage path via the `TODO_FILE` environment variable
+- Clear validation and error handling for invalid indices, empty titles, and conflicting/missing flags
+
 ## Requirements
-- Go 1.26 or newer
+
+- Go `1.26.6` (see [go.mod](go.mod))
+
 ## Installation
-Clone the repository and enter the project directory:
+
+Build and install the binary into your Go bin folder (`%USERPROFILE%\go\bin` on Windows):
+
 ```bash
-git clone https://github.com/ad1tya-io/terminal-todo.git
-cd terminal-todo
+go install .
 ```
-Build the executable:
+
+Or build it locally:
+
 ```bash
-go build -o todo
+go build -o todo.exe .
 ```
+
+### Share one todo list across directories
+
+By default, `todo` reads and writes `todos.json` in your current working directory. Set `TODO_FILE` to use a single file from anywhere:
+
+**PowerShell:**
+```powershell
+setx TODO_FILE "B:\Projects\terminal-todo\todos.json"
+```
+
+**macOS / Linux:**
+```bash
+export TODO_FILE="$HOME/.todos.json"
+```
+
+Open a new terminal after setting `setx` for the change to take effect.
+
 ## Usage
-Run commands through `go run .` or the compiled `todo` executable.
-### List todos
+
+Run one command flag per invocation:
+
+| Flag | Example | Description |
+| --- | --- | --- |
+| `-list` | `todo -list` | Display all todos in a table |
+| `-add` | `todo -add "Buy milk"` | Add a new todo with a non-empty title |
+| `-edit` | `todo -edit "0:Buy oat milk"` | Update a todo's title using `index:new_title` |
+| `-toggle` | `todo -toggle 0` | Mark a todo complete/incomplete (clears `CompletedAt` when un-toggled) |
+| `-daily` | `todo -daily 0` | Toggle whether a todo resets every calendar day |
+| `-delete` | `todo -delete 0` | Remove the todo at the given index |
+| `-h` | `todo -h` | Show flag help |
+
+You can also run it directly without building:
+
 ```bash
 go run . -list
 ```
-### Add a todo
+
+### Daily Recurring Todos
+
+Mark any task as daily with `-daily <index>`:
+
 ```bash
-go run . -add "Finish project README"
+todo -add "Daily standup"
+todo -daily 0
+todo -toggle 0   # marked [x] for today
 ```
-### Edit a todo
-Use the todo's index and provide a new title in `index:new_title` format:
+
+When you run `todo` on a later calendar day, completed daily tasks automatically reset to `[ ]` with `CompletedAt` cleared.
+
+## Project Structure
+
+- [main.go](main.go) — Entry point, `TODO_FILE` resolution, loading, daily sync, command execution, and conditional saving
+- [command.go](command.go) — CLI flag parsing and dispatch (enforces exactly one command per run)
+- [todo.go](todo.go) — `Todo` / `Todos` data model, validation, daily sync logic, and table rendering
+- [storage.go](storage.go) — Generic JSON `Storage[T]` with atomic writes and safe error handling
+- [todo_test.go](todo_test.go) — Unit tests for validation, toggling, daily sync, CLI edge cases, and storage
+
+## Testing
+
 ```bash
-go run . -edit "0:Update project documentation"
+go test -v ./...
 ```
-### Toggle a todo
-```bash
-go run . -toggle 0
-```
-This marks an incomplete todo as complete, or a complete todo as incomplete.
-### Delete a todo
-```bash
-go run . -delete 0
-```
-## Built executable
-After building, replace `go run .` with `./todo`:
-```bash
-./todo -list
-./todo -add "Review pull request"
-./todo -toggle 0
-```
-## Data storage
-Todos are stored in `todos.json` in the directory where the program is run. The file is loaded at startup and updated after every command.
-## License
-This project is licensed under the [MIT License](LICENSE).
