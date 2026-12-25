@@ -134,34 +134,73 @@ func (todos *Todos) edit(index int, title string) error {
 	return nil
 }
 
+// ANSI color helpers
+const (
+	ansiReset   = "\033[0m"
+	ansiBold    = "\033[1m"
+	ansiDim     = "\033[2m"
+	ansiGreen   = "\033[32m"
+	ansiYellow  = "\033[33m"
+	ansiCyan    = "\033[36m"
+	ansiMagenta = "\033[35m"
+)
+
+func colorize(enabled bool, code, text string) string {
+	if !enabled || text == "" {
+		return text
+	}
+	return code + text + ansiReset
+}
+
+func useColor(noColorFlag bool) bool {
+	if noColorFlag {
+		return false
+	}
+	if _, exists := os.LookupEnv("NO_COLOR"); exists {
+		return false
+	}
+	return true
+}
+
 // print renders the todo list as an ASCII-safe terminal table.
-func (todos *Todos) print() {
+func (todos *Todos) print(color bool) {
 	tbl := table.New(os.Stdout)
 
 	tbl.SetRowLines(false)
-	tbl.SetHeaders("#", "Title", "Completed", "Daily", "CreatedAt", "CompletedAt")
+	tbl.SetHeaders(
+		colorize(color, ansiBold+ansiCyan, "#"),
+		colorize(color, ansiBold+ansiCyan, "Title"),
+		colorize(color, ansiBold+ansiCyan, "Completed"),
+		colorize(color, ansiBold+ansiCyan, "Daily"),
+		colorize(color, ansiBold+ansiCyan, "CreatedAt"),
+		colorize(color, ansiBold+ansiCyan, "CompletedAt"),
+	)
 
 	for index, t := range *todos {
+		title := sanitizeTitle(t.Title)
 		completed := "[ ]"
 		completedAt := ""
 		if t.Completed {
-			completed = "[x]"
+			completed = colorize(color, ansiGreen, "[x]")
+			title = colorize(color, ansiGreen, title)
 			if t.CompletedAt != nil {
-				completedAt = t.CompletedAt.Format(time.RFC1123)
+				completedAt = colorize(color, ansiDim, t.CompletedAt.Format(time.RFC1123))
 			}
+		} else {
+			completed = colorize(color, ansiYellow, "[ ]")
 		}
 
-		daily := "No"
+		daily := colorize(color, ansiDim, "No")
 		if t.Daily {
-			daily = "Yes"
+			daily = colorize(color, ansiMagenta, "Yes")
 		}
 
 		tbl.AddRow(
-			strconv.Itoa(index),
-			sanitizeTitle(t.Title),
+			colorize(color, ansiDim, strconv.Itoa(index)),
+			title,
 			completed,
 			daily,
-			t.CreatedAt.Format(time.RFC1123),
+			colorize(color, ansiDim, t.CreatedAt.Format(time.RFC1123)),
 			completedAt,
 		)
 	}

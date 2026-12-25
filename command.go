@@ -8,13 +8,14 @@ import (
 )
 
 type Cmdflags struct {
-	Add    string
-	Delete int
-	Edit   string
-	Toggle int
-	Daily  int
-	List   bool
-	set    map[string]bool
+	Add     string
+	Delete  int
+	Edit    string
+	Toggle  int
+	Daily   int
+	List    bool
+	NoColor bool
+	set     map[string]bool
 }
 
 func NewCmdFlags() *Cmdflags {
@@ -27,6 +28,7 @@ func NewCmdFlags() *Cmdflags {
 	flag.IntVar(&cf.Toggle, "toggle", -1, "Toggle the existing todo's completed field")
 	flag.IntVar(&cf.Daily, "daily", -1, "Toggle whether an existing todo respawns every day")
 	flag.BoolVar(&cf.List, "list", false, "List out all todos")
+	flag.BoolVar(&cf.NoColor, "no-color", false, "Disable colorized table output")
 
 	flag.Parse()
 
@@ -39,10 +41,18 @@ func NewCmdFlags() *Cmdflags {
 
 // Execute runs the requested command and reports whether todos were modified.
 func (cf *Cmdflags) Execute(todos *Todos) (bool, error) {
-	if len(cf.set) == 0 {
+	cmdCount := 0
+	for name := range cf.set {
+		if name == "no-color" {
+			continue
+		}
+		cmdCount++
+	}
+
+	if cmdCount == 0 {
 		return false, fmt.Errorf("no command provided; use -list, -add, -edit, -toggle, -daily, or -delete")
 	}
-	if len(cf.set) > 1 {
+	if cmdCount > 1 {
 		return false, fmt.Errorf("multiple command flags provided; please pass only one command at a time")
 	}
 
@@ -51,7 +61,7 @@ func (cf *Cmdflags) Execute(todos *Todos) (bool, error) {
 		if !cf.List {
 			return false, fmt.Errorf("no command provided; use -list, -add, -edit, -toggle, -daily, or -delete")
 		}
-		todos.print()
+		todos.print(useColor(cf.NoColor))
 		return false, nil
 
 	case cf.set["add"]:

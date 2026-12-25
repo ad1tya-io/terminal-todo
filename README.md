@@ -34,7 +34,7 @@ By default, `todo` reads and writes `todos.json` in your current working directo
 
 **PowerShell:**
 ```powershell
-setx TODO_FILE "B:\Projects\terminal-todo\todos.json"
+setx TODO_FILE "path_file-to-todo.json"
 ```
 
 **macOS / Linux:**
